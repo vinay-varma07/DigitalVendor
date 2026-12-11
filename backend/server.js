@@ -8,22 +8,31 @@ const mysql = require("mysql2/promise");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
 const allowedOrigins = [
-  "https://digital-vendor-alpha.vercel.app"
+  "https://digital-vendor-alpha.vercel.app",
+  "http://localhost:5173",
+  "http://localhost:3000"
 ];
 
-app.use(cors({
-  origin: allowedOrigins,
+const corsOptions = {
+  origin: function (origin, callback) {
+    // Allow requests without an Origin header
+    // (e.g. server-to-server requests)
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Not allowed by CORS"));
+  },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
-}));
+};
 
-app.options("*", cors());
+app.use(cors(corsOptions));
+
 app.use(express.json({ limit: "2mb" }));
 
-// Check required environment variables
 const requiredEnv = [
   "DB_HOST",
   "DB_PORT",
@@ -38,7 +47,6 @@ for (const key of requiredEnv) {
   }
 }
 
-// TiDB Cloud Connection
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT),
@@ -55,43 +63,53 @@ const pool = mysql.createPool({
   queueLimit: 0
 });
 
-// Health Check
 app.get("/api/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
 
-    res.json({
+    res.status(200).json({
       ok: true,
-      message: "DigitalVendor API is running"
+      message: "DigitalVendor API is running",
+      database: "Connected"
     });
-  } catch (e) {
-    console.error("Database error:", e.message);
+
+  } catch (error) {
+    console.error("Database connection error:", error.message);
 
     res.status(500).json({
       ok: false,
-      message: "Database connection failed",
-      error: e.message
+      message: "Database connection failed"
     });
   }
 });
 
-// Routes
 require("./routes/auth")(app, pool);
 require("./routes/shop")(app, pool);
 require("./routes/products")(app, pool);
 require("./routes/orders")(app, pool);
 require("./routes/dashboard")(app, pool);
 
-// Error Handler
-app.use((err, req, res, next) => {
-  console.error(err);
 
-  res.status(500).json({
-    message: err.message || "Server error"
+app.use((req, res) => {
+  res.status(404).json({
+    message: "API route not found"
   });
 });
 
-// Start Server
+app.use((err, req, res, next) => {
+  console.error("Server Error:", err.message);
+
+  if (err.message === "Not allowed by CORS") {
+    return res.status(403).json({
+      message: "CORS policy blocked this request"
+    });
+  }
+
+  res.status(500).json({
+    message: err.message || "Internal server error"
+  });
+});
+
 app.listen(PORT, () => {
   console.log(`DigitalVendor backend running on port ${PORT}`);
 });

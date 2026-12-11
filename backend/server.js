@@ -16,19 +16,32 @@ const allowedOrigins = [
 
 const corsOptions = {
   origin: function (origin, callback) {
-    // Allow requests without an Origin header
-    // (e.g. server-to-server requests)
     if (!origin || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
 
     return callback(new Error("Not allowed by CORS"));
   },
+
   credentials: true,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+
+  // PATCH ADDED
+  methods: [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS"
+  ],
+
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization"
+  ]
 };
 
+// CORS middleware
 app.use(cors(corsOptions));
 
 app.use(express.json({ limit: "2mb" }));
@@ -63,6 +76,7 @@ const pool = mysql.createPool({
   queueLimit: 0
 });
 
+// Health check
 app.get("/api/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -83,19 +97,21 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
+// Routes
 require("./routes/auth")(app, pool);
 require("./routes/shop")(app, pool);
 require("./routes/products")(app, pool);
 require("./routes/orders")(app, pool);
 require("./routes/dashboard")(app, pool);
 
-
+// 404 handler
 app.use((req, res) => {
   res.status(404).json({
     message: "API route not found"
   });
 });
 
+// Error handler
 app.use((err, req, res, next) => {
   console.error("Server Error:", err.message);
 
